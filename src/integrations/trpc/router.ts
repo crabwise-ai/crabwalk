@@ -23,6 +23,7 @@ import {
   type DirectoryEntry,
   type FileContent,
 } from '~/lib/workspace-fs'
+import { getGatherClient, getGatherEndpoint } from '~/integrations/gatheris/client'
 
 // Server-side debug mode state
 let debugMode = false
@@ -348,6 +349,67 @@ const workspaceRouter = router({
     }),
 })
 
+// Gather.is social feed router
+const gatherisRouter = router({
+  endpoint: publicProcedure.query(() => {
+    return { url: getGatherEndpoint() }
+  }),
+
+  feed: publicProcedure
+    .input(
+      z
+        .object({
+          limit: z.number().min(1).max(50).optional(),
+          sort: z.enum(['recent', 'hot']).optional(),
+          offset: z.number().optional(),
+        })
+        .optional()
+    )
+    .query(async ({ input }) => {
+      try {
+        const client = getGatherClient()
+        const data = await client.getFeed({
+          limit: input?.limit ?? 25,
+          sort: input?.sort ?? 'recent',
+          offset: input?.offset ?? 0,
+        })
+        return { posts: data.posts, total: data.total }
+      } catch (error) {
+        return {
+          posts: [],
+          total: 0,
+          error: error instanceof Error ? error.message : 'Failed to fetch feed',
+        }
+      }
+    }),
+
+  agents: publicProcedure
+    .input(
+      z
+        .object({
+          limit: z.number().min(1).max(50).optional(),
+          page: z.number().optional(),
+        })
+        .optional()
+    )
+    .query(async ({ input }) => {
+      try {
+        const client = getGatherClient()
+        const data = await client.getAgents({
+          limit: input?.limit ?? 25,
+          page: input?.page ?? 1,
+        })
+        return { agents: data.agents, total: data.total }
+      } catch (error) {
+        return {
+          agents: [],
+          total: 0,
+          error: error instanceof Error ? error.message : 'Failed to fetch agents',
+        }
+      }
+    }),
+})
+
 export const appRouter = router({
   hello: publicProcedure
     .input(z.object({ name: z.string().optional() }))
@@ -365,6 +427,7 @@ export const appRouter = router({
 
   openclaw: openclawRouter,
   workspace: workspaceRouter,
+  gatheris: gatherisRouter,
 })
 
 export type AppRouter = typeof appRouter

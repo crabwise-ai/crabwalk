@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Activity, FolderTree, ChevronDown, Terminal } from 'lucide-react'
+import { Activity, FolderTree, ChevronDown, Terminal, Rss } from 'lucide-react'
 
 interface NavTab {
   path: string
@@ -19,6 +19,11 @@ const TABS: NavTab[] = [
     path: '/workspace',
     label: 'WORKSPACE',
     icon: <FolderTree size={14} />,
+  },
+  {
+    path: '/social',
+    label: 'SOCIAL',
+    icon: <Rss size={14} />,
   },
 ]
 
