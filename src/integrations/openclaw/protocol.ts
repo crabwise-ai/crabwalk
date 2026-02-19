@@ -231,24 +231,67 @@ export function parseSessionKey(key: string): {
   return { agentId, platform, recipient, isGroup }
 }
 
+export interface DeviceAuthPayloadParams {
+  deviceId: string
+  clientId: string
+  clientMode: string
+  role: string
+  scopes: string[]
+  signedAtMs: number
+  token?: string | null
+  nonce?: string | null
+}
+
+export function buildDeviceAuthPayload(params: DeviceAuthPayloadParams): string {
+  const version = params.nonce ? 'v2' : 'v1'
+  const scopes = params.scopes.join(',')
+  const token = params.token ?? ''
+  const base = [
+    version,
+    params.deviceId,
+    params.clientId,
+    params.clientMode,
+    params.role,
+    scopes,
+    String(params.signedAtMs),
+    token,
+  ]
+  if (version === 'v2') {
+    base.push(params.nonce ?? '')
+  }
+  return base.join('|')
+}
+
+export const CRABWALK_CLIENT_ID = 'crabwalk-monitor'
+export const CRABWALK_CLIENT_MODE = 'cli'
+export const CRABWALK_ROLE = 'operator'
+export const CRABWALK_SCOPES = ['operator.read']
+
+export interface DeviceParam {
+  id: string
+  publicKey: string
+  signature: string
+  signedAt: number
+  nonce?: string
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function createConnectParams(token?: string): any {
+export function createConnectParams(token?: string, device?: DeviceParam): any {
   return {
     minProtocol: 3,
     maxProtocol: 3,
     client: {
-      id: 'cli',
+      id: CRABWALK_CLIENT_ID,
       version: '0.1.0',
-      platform: 'linux',
-      mode: 'cli',
+      platform: process.platform ?? 'linux',
+      mode: CRABWALK_CLIENT_MODE,
     },
-    role: 'operator',
-    scopes: ['operator.read'],
+    role: CRABWALK_ROLE,
+    scopes: CRABWALK_SCOPES,
+    device,
     caps: [],
-    commands: [],
-    permissions: {},
-    locale: 'en-US',
-    userAgent: 'crabwalk-monitor/0.1.0',
     auth: token ? { token } : undefined,
+    userAgent: 'crabwalk-monitor/0.1.0',
+    locale: 'en-US',
   }
 }

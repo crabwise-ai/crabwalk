@@ -9,8 +9,22 @@ import {
   type AgentEvent,
   type SessionInfo,
   type SessionsListParams,
+  type DeviceParam,
   createConnectParams,
+  buildDeviceAuthPayload,
+  CRABWALK_CLIENT_ID,
+  CRABWALK_CLIENT_MODE,
+  CRABWALK_ROLE,
+  CRABWALK_SCOPES,
 } from './protocol'
+import {
+  type DeviceIdentity,
+  loadOrCreateDeviceIdentity,
+  loadDeviceToken,
+  saveDeviceToken,
+  publicKeyToBase64Url,
+  signPayload,
+} from './device-identity'
 
 const DEFAULT_GATEWAY_URL = process.env.CLAWDBOT_URL || 'ws://127.0.0.1:18789'
 
@@ -32,11 +46,23 @@ export class ClawdbotClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _connected = false
   private _connecting = false
+  private deviceIdentity: DeviceIdentity | null = null
+  private deviceToken: string | undefined
 
   constructor(
     private url: string = DEFAULT_GATEWAY_URL,
     private token?: string
-  ) {}
+  ) {
+    try {
+      this.deviceIdentity = loadOrCreateDeviceIdentity()
+      const stored = loadDeviceToken()
+      if (stored && stored.deviceId === this.deviceIdentity.deviceId) {
+        this.deviceToken = stored.token
+      }
+    } catch (e) {
+      console.error('[crabwalk] failed to load device identity:', e)
+    }
+  }
 
   get connected() {
     return this._connected
@@ -89,11 +115,21 @@ export class ClawdbotClient {
         reject(err)
       })
 
-      this.ws.on('close', (code, _reason) => {
+      this.ws.on('close', (code, reason) => {
         clearTimeout(timeout)
         const wasConnected = this._connected
         this._connected = false
         this._connecting = false
+
+        const reasonStr = reason?.toString() ?? ''
+        if (reasonStr.includes('pairing required')) {
+          console.error(
+            '[crabwalk] Device pairing required! Run on your server:\n' +
+              '  openclaw devices approve\n' +
+              'Then restart crabwalk.',
+          )
+        }
+
         // Only reconnect if we were previously connected and it wasn't a clean close
         if (wasConnected && code !== 1000) {
           this.scheduleReconnect()
@@ -102,12 +138,42 @@ export class ClawdbotClient {
     })
   }
 
-  private handleChallenge(_challenge: ChallengePayload) {
-    if (!this.token || this.ws?.readyState !== WebSocket.OPEN) {
+  private handleChallenge(challenge: ChallengePayload) {
+    if (this.ws?.readyState !== WebSocket.OPEN) {
       return
     }
 
-    const params = createConnectParams(this.token)
+    // Build device identity for the connect request
+    let device: DeviceParam | undefined
+    const authToken = this.deviceToken ?? this.token
+
+    if (this.deviceIdentity) {
+      const signedAt = Date.now()
+      const nonce = challenge.nonce || undefined
+      const payload = buildDeviceAuthPayload({
+        deviceId: this.deviceIdentity.deviceId,
+        clientId: CRABWALK_CLIENT_ID,
+        clientMode: CRABWALK_CLIENT_MODE,
+        role: CRABWALK_ROLE,
+        scopes: CRABWALK_SCOPES,
+        signedAtMs: signedAt,
+        token: authToken ?? null,
+        nonce,
+      })
+      const signature = signPayload(
+        this.deviceIdentity.privateKeyPem,
+        payload,
+      )
+      device = {
+        id: this.deviceIdentity.deviceId,
+        publicKey: publicKeyToBase64Url(this.deviceIdentity.publicKeyPem),
+        signature,
+        signedAt,
+        nonce,
+      }
+    }
+
+    const params = createConnectParams(authToken, device)
     const response: RequestFrame = {
       type: 'req',
       id: `connect-${Date.now()}`,
@@ -129,6 +195,8 @@ export class ClawdbotClient {
         case 'hello-ok':
           if (connectTimeout) clearTimeout(connectTimeout)
           this._connected = true
+          this._connecting = false
+          this.persistDeviceToken(msg)
           connectResolve?.(msg)
           break
 
@@ -138,7 +206,13 @@ export class ClawdbotClient {
             if (connectTimeout) clearTimeout(connectTimeout)
             this._connected = true
             this._connecting = false
+            this.persistDeviceToken(msg.payload as HelloOk)
             connectResolve?.(msg.payload as HelloOk)
+          } else if (!msg.ok && msg.error?.message?.includes('pairing required')) {
+            // Don't resolve — connection will close with pairing-required reason
+            console.error(
+              `[crabwalk] Pairing required (requestId: ${(msg.error as Record<string, unknown>)?.details ?? 'unknown'})`,
+            )
           } else {
             this.handleResponse(msg)
           }
@@ -152,6 +226,21 @@ export class ClawdbotClient {
           // Server shouldn't send requests to us
           break
       }
+    }
+  }
+
+  private persistDeviceToken(hello: HelloOk) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const auth = (hello as any).auth
+    if (auth?.deviceToken && this.deviceIdentity) {
+      this.deviceToken = auth.deviceToken
+      saveDeviceToken({
+        deviceId: this.deviceIdentity.deviceId,
+        token: auth.deviceToken,
+        role: auth.role ?? CRABWALK_ROLE,
+        scopes: auth.scopes ?? CRABWALK_SCOPES,
+        updatedAtMs: Date.now(),
+      })
     }
   }
 
