@@ -216,6 +216,28 @@ export function upsertSession(session: MonitorSession) {
   }
 }
 
+function ensureSessionExists(sessionKey: string | undefined, timestamp: number) {
+  if (!sessionKey || sessionKey === 'lifecycle') return
+  if (!sessionsCollection.state.get(sessionKey)) {
+    const parsed = parseSessionKey(sessionKey)
+    const spawnedBy = isSubagentSession(sessionKey) ? inferSpawnedBy(sessionKey, timestamp) : undefined
+    sessionsCollection.insert({
+      key: sessionKey,
+      agentId: parsed.agentId,
+      platform: parsed.platform,
+      recipient: parsed.recipient,
+      isGroup: parsed.isGroup,
+      lastActivityAt: timestamp,
+      status: 'active',
+      spawnedBy,
+    })
+  } else {
+    sessionsCollection.update(sessionKey, (draft) => {
+      draft.lastActivityAt = timestamp
+    })
+  }
+}
+
 // Helper to add or update action
 // Unified node lifecycle per runId:
 // - start/streaming/complete/error/aborted all update the same node
@@ -241,6 +263,8 @@ export function addAction(action: MonitorAction) {
   if (!sessionKey || sessionKey === 'lifecycle') {
     sessionKey = runSessionMap.get(action.runId) || sessionKey
   }
+
+  ensureSessionExists(sessionKey, action.timestamp)
 
   // Unified node lifecycle: start → streaming → complete/error/aborted
   // All states for the same runId share one node ID
@@ -297,6 +321,7 @@ export function addAction(action: MonitorAction) {
 
 export function addExecEvent(event: MonitorExecEvent) {
   const sessionKey = resolveSessionKey(event)
+  ensureSessionExists(sessionKey, event.timestamp)
   const existing = execsCollection.state.get(event.execId)
 
   if (event.eventType === 'started') {
@@ -399,19 +424,12 @@ export function updateSessionStatus(
       draft.status = status
       draft.lastActivityAt = now
     })
-  } else if (isSubagentSession(key)) {
-    // New subagent session via status update - create with inferred parent
-    const spawnedBy = inferSpawnedBy(key, now)
-    const parsed = parseSessionKey(key)
-    sessionsCollection.insert({
-      key,
-      agentId: parsed.agentId,
-      platform: parsed.platform,
-      recipient: parsed.recipient,
-      isGroup: parsed.isGroup,
-      lastActivityAt: now,
-      status,
-      spawnedBy,
+  } else {
+    // New session via status update - create it
+    ensureSessionExists(key, now)
+    // Update its status to the requested status
+    sessionsCollection.update(key, (draft) => {
+      draft.status = status
     })
   }
 }

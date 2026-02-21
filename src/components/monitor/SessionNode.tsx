@@ -47,7 +47,30 @@ export const SessionNode = memo(function SessionNode({
   // Detect if this is a subagent session by checking if platform is "subagent" or if key contains "subagent"
   const isSubagent = data.platform === 'subagent' || data.key.includes('subagent') || Boolean(data.spawnedBy)
   const platformIcon = isSubagent ? platformIcons.subagent : (platformIcons[data.platform] ?? '📱')
-  const displayPlatform = isSubagent ? 'subagent' : data.platform
+
+  let displayTitle = isSubagent ? 'Subagent' : data.platform
+  let displayRecipient = data.recipient || ''
+
+  if (displayTitle === 'unknown') displayTitle = 'Session'
+  else displayTitle = displayTitle.charAt(0).toUpperCase() + displayTitle.slice(1)
+
+  if (['mattermost', 'discord', 'slack'].includes(data.platform)) {
+    if (displayRecipient.startsWith('channel:')) displayRecipient = displayRecipient.slice(8)
+    if (displayRecipient.startsWith('group:')) displayRecipient = displayRecipient.slice(6)
+
+    if (displayRecipient) {
+      displayTitle = data.isGroup ? `#${displayRecipient}` : `@${displayRecipient}`
+      displayRecipient = data.platform.charAt(0).toUpperCase() + data.platform.slice(1)
+    }
+  } else {
+    if (displayRecipient.startsWith('channel:')) displayRecipient = displayRecipient.slice(8)
+    if (displayRecipient.startsWith('group:')) displayRecipient = displayRecipient.slice(6)
+  }
+
+  if (!displayRecipient) {
+    if (data.key === 'agent:main:main' || data.key === 'main') displayRecipient = 'System Root'
+    else displayRecipient = data.key.split(':').pop() || 'Unknown'
+  }
 
   const relativeTime = (!data.lastActivityAt || data.lastActivityAt <= 0)
     ? null
@@ -55,7 +78,7 @@ export const SessionNode = memo(function SessionNode({
 
   const handleCopyKey = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
-    navigator.clipboard.writeText(data.key).catch(() => {})
+    navigator.clipboard.writeText(data.key).catch(() => { })
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }, [data.key])
@@ -76,8 +99,8 @@ export const SessionNode = memo(function SessionNode({
         boxShadow: selected
           ? '0 0 20px rgba(239, 68, 68, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3)'
           : isSubagent
-          ? '0 0 12px rgba(0, 255, 213, 0.2), 0 4px 12px rgba(0, 0, 0, 0.3)'
-          : '0 4px 12px rgba(0, 0, 0, 0.3)',
+            ? '0 0 12px rgba(0, 255, 213, 0.2), 0 4px 12px rgba(0, 0, 0, 0.3)'
+            : '0 4px 12px rgba(0, 0, 0, 0.3)',
       }}
     >
       <Handle type="target" position={Position.Top} className="bg-crab-500! w-3! h-3! border-2! border-shell-900!" />
@@ -85,8 +108,8 @@ export const SessionNode = memo(function SessionNode({
 
       <div className="flex items-center gap-2 mb-2">
         <span className="text-xl">{platformIcon}</span>
-        <span className="font-display text-xs font-semibold uppercase tracking-wide text-gray-200">
-          {displayPlatform}
+        <span className="font-display text-xs font-semibold tracking-wide text-gray-200">
+          {displayTitle}
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           <button
@@ -129,7 +152,7 @@ export const SessionNode = memo(function SessionNode({
           <User size={12} className="text-shell-500" />
         )}
         <span className="font-display text-[11px] text-gray-300 truncate max-w-[120px]">
-          {data.recipient}
+          {displayRecipient}
         </span>
       </div>
 
