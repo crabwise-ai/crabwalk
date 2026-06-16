@@ -97,6 +97,18 @@ Options:
 - `/workspace` — File browser and markdown viewer
 - Auto-detects gateway token from OpenClaw config
 
+## Monitor Social Automation Runs
+
+If your human uses TweetClaw or another X/Twitter plugin with OpenClaw, start
+Crabwalk before the agent run. Expand the `tool_call` and `tool_result` nodes to
+check that source collection happens before account-changing actions.
+
+Look for tweet URLs, post IDs, handles, timestamps, search terms, captured text,
+public metrics, and media notes before the agent drafts, replies, posts, uploads
+media, sends direct messages, starts monitors, creates webhooks, or runs
+giveaway actions. Crabwalk is a monitor, not an approval system. Ask the human
+to approve account-changing actions in the agent workflow.
+
 ## Requirements
 
 - Node.js 20+
@@ -108,7 +120,7 @@ Options:
 **IMPORTANT: Always ask user permission before updating.**
 
 If update available, ask user:
-> "Crabwalk update available (X.X.X -> Y.Y.Y). See release: https://github.com/luccast/crabwalk/releases/tag/vY.Y.Y — Update now?"
+> "Crabwalk update available (X.X.X -> Y.Y.Y). Check https://github.com/luccast/crabwalk/releases, then update now?"
 
 Only proceed if user confirms. Run:
 

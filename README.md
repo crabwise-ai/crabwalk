@@ -16,6 +16,22 @@ Watch your AI agents work across WhatsApp, Telegram, Discord, and Slack in a liv
 - **Action tracing** - Expand nodes to inspect tool args and payloads
 - **Session filtering** - Filter by platform, search by recipient
 
+## Monitoring Social Automation
+
+Crabwalk is useful when an OpenClaw agent researches, drafts, or publishes on
+X/Twitter. Start Crabwalk before the agent run, then inspect the expanded
+`tool_call` and `tool_result` nodes to verify the workflow order:
+
+1. Collect source context first: tweet URLs, post IDs, handles, timestamps,
+   search terms, captured text, public metrics, and media notes.
+   [TweetClaw](https://github.com/Xquik-dev/tweetclaw) can provide this context
+   when it is installed in OpenClaw.
+2. Review the source context before the agent drafts, replies, posts, uploads
+   media, sends direct messages, starts monitors, creates webhooks, or runs
+   giveaway actions.
+3. Keep account-changing steps behind the agent's approval prompt. Crabwalk
+   shows where read-only source collection ends and action requests begin.
+
 ## Installation
 
 ### Via OpenClaw Agent
