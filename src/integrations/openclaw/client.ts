@@ -11,14 +11,14 @@ import {
   type SessionsListParams,
   type ConnectChallengePayload,
   createConnectParams,
-} from './protocol'
+} from './protocol.ts'
 import {
   buildSignedDevice,
   clearStoredDeviceToken,
   getOrCreateIdentity,
   loadStoredDeviceToken,
   saveStoredDeviceToken,
-} from './device'
+} from './device.ts'
 
 const DEFAULT_GATEWAY_URL = process.env.CLAWDBOT_URL || 'ws://127.0.0.1:18789'
 const DEFAULT_SCOPES = ['operator.read'] as const
@@ -139,6 +139,7 @@ export class ClawdbotClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _connected = false
   private _connecting = false
+  private connectPromise: Promise<HelloOk> | null = null
   private _authState: GatewayAuthState = 'unknown'
   private _scopes: string[] = []
   private _pairingInfo: PairingInfo | null = null
@@ -177,7 +178,8 @@ export class ClawdbotClient {
   }
 
   async connect(): Promise<HelloOk> {
-    if (this._connecting || this._connected) {
+    if (this.connectPromise) return this.connectPromise
+    if (this._connected) {
       return { type: 'hello-ok', protocol: 4 } as HelloOk
     }
     this._connecting = true
@@ -185,7 +187,7 @@ export class ClawdbotClient {
     this._authRetryUsed = false
     this._pendingDeviceTokenRetry = false
     this._lastConnectAuth = null
-    return new Promise((resolve, reject) => {
+    this.connectPromise = new Promise<HelloOk>((resolve, reject) => {
       this._connectResolve = resolve
       this._connectReject = reject
       const timeout = setTimeout(() => {
@@ -202,6 +204,7 @@ export class ClawdbotClient {
         this.ws = new WebSocket(this.url)
       } catch (e) {
         clearTimeout(timeout)
+        this._connecting = false
         reject(new Error(`Failed to create WebSocket: ${e}`))
         return
       }
@@ -262,7 +265,10 @@ export class ClawdbotClient {
           this.scheduleReconnect()
         }
       })
+    }).finally(() => {
+      this.connectPromise = null
     })
+    return this.connectPromise
   }
 
   private handleChallenge(challenge: ConnectChallengePayload) {
